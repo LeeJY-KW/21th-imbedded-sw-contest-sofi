@@ -1,0 +1,17 @@
+# IDE / OS
+.vs/
+.idea/
+*.iml
+desktop.ini
+Thumbs.db
+.DS_Store
+
+# Android build
+.gradle/
+build/
+local.properties
+
+# Python
+__pycache__/
+*.pyc
+.venv/
