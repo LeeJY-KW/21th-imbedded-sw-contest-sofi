@@ -7,7 +7,7 @@ SOFI는 시각 장애인을 위한 스마트 식품 정보 인식 시스템입�
 음성으로 식품명, 유통기한, 사용자의 알레르기 여부를 경고합니다.  
 Google Assistant와 TTS 기능을 통해 모든 기능을 음성으로 제어할 수 있도록 구성했습니다.
 - [YouTube 시연 영상](https://youtu.be/GVSaJLW1eDQ)
-- [프로젝트 보고서 보기 (PDF)](./report.pdf)
+- [프로젝트 보고서 보기 (PDF)](./docs/report.pdf)
 
 ---
 
@@ -49,5 +49,7 @@ ESP32-CAM → Flask 서버 → 이미지 저장 및 처리<br>
 - `arduino/`: ESP32-CAM 관련 아두이노 코드
 - `mobile_app/`: 모바일 애플리케이션 코드
 - `website/`: webOS 기반의 웹 애플리케이션 코드
+- `docs/`: 프로젝트 보고서 (PDF)
+- `appinfo.json`: webOS 앱 설정 (진입점 `website/index.html`)
 
 ---
