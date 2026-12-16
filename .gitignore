@@ -15,3 +15,9 @@ local.properties
 __pycache__/
 *.pyc
 .venv/
+
+# Secrets / local config
+.env
+aiserver/image/
+arduino/**/secrets.h
+aiserver/data/

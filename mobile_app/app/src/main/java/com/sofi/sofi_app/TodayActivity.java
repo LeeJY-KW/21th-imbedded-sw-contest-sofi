@@ -32,7 +32,7 @@ public class TodayActivity extends AppCompatActivity {
             queue = Volley.newRequestQueue(this);
         }
 
-        String url = "http://115.85.182.143:5501/getFood";
+        String url = BuildConfig.SERVER_URL + "/getFood";
 
         StringRequest stringRequest = new StringRequest(Request.Method.GET, url, new Response.Listener<String>() {
             @Override

@@ -1,25 +1,19 @@
 #include "esp_camera.h"
 #include "Arduino.h"
-#include "FS.h"                // SD Card ESP32
-#include "SD_MMC.h"            // SD Card ESP32
 #include "soc/soc.h"           // Disable brownour problems
 #include "soc/rtc_cntl_reg.h"  // Disable brownour problems
-#include "driver/rtc_io.h"
-#include <EEPROM.h>            // 플래시 메모리에서 읽고 쓰기
 #include <WiFi.h>
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
 #include "base64.h"
+#include "secrets.h"           // Wi-Fi·서버 주소 (secrets.example.h를 복사해서 만들고, git에는 올리지 않음)
 
 //data시트 https://loboris.eu/ESP32/ESP32-CAM%20Product%20Specification.pdf
 // Wi-Fi 정보
-const char* ssid = "rtes-tplink";
-const char* password = "YOUR_WIFI_PASSWORD";
+const char* ssid = WIFI_SSID;
+const char* password = WIFI_PASSWORD;
 
-const char* serverName = "http://115.85.182.143:5501/ImgSend";
-
-// 액세스하려는 바이트 수를 정의하십시오
-#define EEPROM_SIZE 1024
+const char* serverName = SERVER_URL;
 
 // 정의
 #define PWDN_GPIO_NUM     32
@@ -40,15 +34,10 @@ const char* serverName = "http://115.85.182.143:5501/ImgSend";
 #define HREF_GPIO_NUM     23
 #define PCLK_GPIO_NUM     22
 
-int pictureNumber = 0;
-
 void setup() {
   Serial.begin(115200);
   Serial.println("start");
   WRITE_PERI_REG(RTC_CNTL_BROWN_OUT_REG, 0); //브라운아웃 감지기 비활성화
- 
-  //Serial.setDebugOutput(true);
-  //Serial.println();
 
   WiFi.begin(ssid, password);
   while (WiFi.status() != WL_CONNECTED) {
@@ -99,7 +88,6 @@ void setup() {
 }
 
 void loop() {
-  //Serial.println(digitalRead(1));
   if(digitalRead(4)==1)
   {
     cam_s();
@@ -110,19 +98,6 @@ void cam_s()
 {
   delay(100);
   pinMode(4, OUTPUT);  
- /*sd 카드에 저장
-   //Serial.println("SD 카드 시작 중");
-  if(!SD_MMC.begin()){
-    Serial.println("SD Card Mount Failed");
-    return;
-  }
-  
-  uint8_t cardType = SD_MMC.cardType();
-  if(cardType == CARD_NONE){
-    Serial.println("No SD Card attached");
-    return;
-  }
-*/
   camera_fb_t * fb = NULL;
   
   // 카메라로 사진 찍기
@@ -132,39 +107,12 @@ void cam_s()
     return;
   }
   Serial.printf("사진찍음");
-  
-  //pictureNumber = EEPROM.read(0) + 1;
 
-/*
-  // SD 카드에 새 사진이 저장될 경로
-  String path = "/picture" + String(pictureNumber) +".jpg";
-
-  fs::FS &fs = SD_MMC; 
-  Serial.printf("Picture file name: %s\n", path.c_str());
-  
-  File file = fs.open(path.c_str(), FILE_WRITE);
-  if(!file){
-    Serial.println("Failed to open file in writing mode");
-  } 
-  else {
-    file.write(fb->buf, fb->len); //페이로드(이미지), 페이로드 길이
-    Serial.printf("Saved file to path: %s\n", path.c_str());
-    EEPROM.write(0, pictureNumber);
-    EEPROM.commit();
-  }
-  file.close();
-  */
-  
   if (WiFi.status() == WL_CONNECTED) 
   {
     HTTPClient http;
     http.begin(serverName);
     http.addHeader("Content-Type", "application/json");
-
-    if (!fb) {
-      Serial.println("Camera capture failed");
-      return;
-    }
 
     String base64Image = base64::encode(fb->buf, fb->len);
 
@@ -176,7 +124,6 @@ void cam_s()
 
     jsonDoc["data"] = base64Image;
     serializeJson(jsonDoc, jsonString);
-    //Serial.println(jsonString); perint
     int httpResponseCode = http.POST(jsonString); // POST 
 
 
@@ -201,19 +148,13 @@ void cam_s()
   }
 
   esp_camera_fb_return(fb); 
-  
-  //GPIO 4에 연결된 ESP32-CAM 흰색 온보드 LED(플래시)를 끕니다
-  /*
-  digitalWrite(4, LOW);
-  rtc_gpio_hold_en(GPIO_NUM_4);
-  */
-  
+
+  // GPIO 4에 연결된 흰색 온보드 LED(플래시)를 끄고 재시작
   Serial.println("Going to sleep now");
   delay(1000); 
   digitalWrite(4, LOW); 
   pinMode(4, INPUT);
   ESP.restart();
-  delay(2100); 
 }
 
 

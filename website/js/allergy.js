@@ -1,4 +1,4 @@
-server_ip = "http://203.253.176.254:10500"
+// server_ip 는 js/config.js 에서 정의합니다.
 
 //데이터를 서버로부터 받아와 화면에 출력
 function fetchData() {
@@ -10,8 +10,8 @@ function fetchData() {
       data.forEach((user) => {
         const listItem = document.createElement("li");
         listItem.innerHTML = `
-        이름: ${user.name} &#160/&#160 알레르기: ${user.allergy} &#160&#160
-        <button onclick="deleteUser(${user.id})">삭제</button>`;
+        이름: ${escapeHtml(user.name)} &#160/&#160 알레르기: ${escapeHtml(user.allergy)} &#160&#160
+        <button onclick="deleteUser(${Number(user.id)})">삭제</button>`;
         dataList.appendChild(listItem); //변수 각각의 값을 dataList에 추가
       });
     })

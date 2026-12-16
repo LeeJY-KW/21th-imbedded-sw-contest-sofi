@@ -1,0 +1,10 @@
+.env
+image/
+data/
+tests/
+__pycache__/
+*.pyc
+user.json
+product.json
+README.md
+DEPLOY_ORACLE.md

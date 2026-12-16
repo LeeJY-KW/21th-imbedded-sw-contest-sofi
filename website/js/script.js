@@ -1,4 +1,4 @@
-server_ip = "http://203.253.176.254:10500"
+// server_ip 는 js/config.js 에서 정의합니다.
 var bridge = new WebOSServiceBridge();
 const popupConfirm = document.getElementById("confirm");
 const popupScanning = document.getElementById("scanning");
@@ -8,18 +8,6 @@ const dataDetail = document.getElementById("dataDetail");
 var foodData;
 var dataLength = 0;
 var number = 0;
-
-/*
-navigator.mediaDevices
-  .getUserMedia({ video: true })
-  .then(function (stream) {
-    var video = document.getElementById("video");
-    video.srcObject = stream;
-  })
-  .catch(function (err) {
-    console.error("Error accessing webcam: ", err);
-  });
-*/
 
 //지연
 function sleep(n) {
@@ -112,11 +100,11 @@ function dataLoad() {
         if (i > 0) {
           const listItem = document.createElement("li");
           listItem.innerHTML = `
-                    <button onclick="specificData(${data[i - 1].id})">${
-            data[i - 1].id + 1
+                    <button onclick="specificData(${Number(data[i - 1].id)})">${
+            Number(data[i - 1].id) + 1
           }</button>
-                    &#160&#160${data[i - 1].name} &#160/&#160 ${
-            data[i - 1].date
+                    &#160&#160${escapeHtml(data[i - 1].name)} &#160/&#160 ${
+            escapeHtml(data[i - 1].date)
           }`;
           scanList.appendChild(listItem); //변수 각각의 값을 dataList에 추가
         } else {
@@ -145,8 +133,8 @@ function specificData(num) {
     .then((response) => response.json())
     .then((data) => {
       dataDetail.innerHTML = `<br>
-        식품명: ${data[num].name}<br><br>유통기한: ${data[num].date}<br><br>
-        알레르기 유발 식품: <br>${data[num].allergy}<br><br>스캔 날짜: ${data[num].time}
+        식품명: ${escapeHtml(data[num].name)}<br><br>유통기한: ${escapeHtml(data[num].date)}<br><br>
+        알레르기 유발 식품: <br>${escapeHtml(data[num].allergy)}<br><br>스캔 날짜: ${escapeHtml(data[num].time)}
         <br><br><button onclick="hideDetail()">닫기</button>`;
     });
 }
@@ -193,39 +181,14 @@ async function confirmScan(bool) {
   }
 }
 
-//카메라 사진 촬영 후 서버로 전송
-function uploadPic() {
-  var video = document.getElementById("video");
-  var canvas = document.getElementById("canvas");
-  var context = canvas.getContext("2d");
-  context.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-  var imageData = canvas
-    .toDataURL("image/jpeg")
-    .replace(/^data:image\/jpeg;base64,/, "");
-  console.log(imageData);
-
-  fetch(server_ip + "/ImgSend", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ data: imageData }),
-  })
-    .then((response) => response.json())
-    .then((data) => console.log("Server response:", data))
-    .catch((error) =>
-      console.error("Error capturing and uploading photo:", error)
-    );
-}
-
 //AI 사진 처리 후 저장된 데이터 받기
 function getImageData() {
   foodData = "";
   fetch(server_ip + "/ImgReceive")
     .then((response) => response.json())
     .then((data) => {
-      foodData = JSON.parse(data);
+      // 서버가 JSON 객체를 돌려줌 (예전처럼 문자열로 오면 한 번 더 파싱)
+      foodData = typeof data === "string" ? JSON.parse(data) : data;
         console.log(foodData);
         console.log(foodData.name);
         ttsSpeak(

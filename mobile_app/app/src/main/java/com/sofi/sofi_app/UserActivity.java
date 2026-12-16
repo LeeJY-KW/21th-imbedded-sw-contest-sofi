@@ -29,7 +29,7 @@ public class UserActivity extends AppCompatActivity {
             queue = Volley.newRequestQueue(this);
         }
 
-        String url = "http://115.85.182.143:5501/getUser";
+        String url = BuildConfig.SERVER_URL + "/getUser";
 
         StringRequest stringRequest = new StringRequest(Request.Method.GET, url, new Response.Listener<String>() {
             @Override
