@@ -4,14 +4,21 @@ from food_parser import find_allergens, find_expiry_date
 class TestFindAllergens:
     def test_finds_allergens_in_order_without_duplicates(self):
         texts = ['원재료: 밀가루, 우유, 대두', '우유, 땅콩 함유']
-        assert find_allergens(texts) == ['우유', '대두', '땅콩']
+        assert find_allergens(texts) == ['우유', '대두', '밀', '땅콩']
 
     def test_single_letter_allergens_need_a_separate_word(self):
         assert find_allergens(['메밀']) == ['메밀']        # '밀' 아님
         assert find_allergens(['밀, 대두']) == ['대두', '밀']
         assert find_allergens(['(밀:미국산)']) == ['밀']
         assert find_allergens(['게']) == ['게']
-        assert find_allergens(['대게살']) == []
+        assert find_allergens(['게맛살']) == []           # 게가 안 들어간 가공품 이름
+        assert find_allergens(['밀봉']) == []
+
+    def test_common_words_for_wheat_and_crab(self):
+        assert find_allergens(['밀가루(미국산)']) == ['밀']
+        assert find_allergens(['소맥분']) == ['밀']
+        assert find_allergens(['대게살']) == ['게']
+        assert find_allergens(['꽃게, 새우']) == ['게', '새우']
         assert find_allergens(['잣']) == ['잣']
 
     def test_synonyms_map_to_registration_names(self):
