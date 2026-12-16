@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SOFI 데모: 찍으면 소리로 듣는 식품 정보</title>
+<meta name="description" content="SOFI는 시각장애인을 위한 식품 스캐너예요. 식품을 찍으면 상품명, 유통기한, 알레르기 성분을 찾아 소리로 알려 줘요.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="demo/icon.png">
+<style>
+  /*
+    디자인 기준
+    - 이 페이지의 주인공은 하나: 포장지 뒷면 '식품표시사항' 표. 굵은 검정 괘선, 잉크젯 점으로 찍힌 날짜.
+    - 로고의 입체 글자처럼 표 밑에 로고 파랑의 단단한 그림자를 깐다. 다른 곳에는 그림자를 쓰지 않는다.
+    - 나머지는 흰 종이와 검정 글자로 조용하게. 파랑은 누르는 것, 빨강은 위험한 것에만.
+  */
+  :root {
+    --paper: #ffffff;
+    --ink: #000000;
+    --soft-ink: #464b53;
+    --rule: #c7ccd4;
+    --logo-blue: #6f95e5;
+    --deep-blue: #1f3f99;
+    --deep-blue-hover: #17317a;
+    --read: #e3ebfc;
+    --red: #d7261e;
+    --zoom: 1;
+  }
+  html.large { --zoom: 1.25; }
+  * { box-sizing: border-box; }
+  html { font-size: calc(106.25% * var(--zoom)); -webkit-text-size-adjust: 100%; }
+  @media (min-width: 900px) { html { font-size: calc(112.5% * var(--zoom)); } }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+    font-size: 1rem; line-height: 1.6; word-break: keep-all; overflow-wrap: break-word;
+  }
+  img { display: block; max-width: 100%; }
+  button, input { font: inherit; color: inherit; }
+  h1, h2, p { margin: 0; }
+  :focus-visible { outline: 3px solid var(--deep-blue); outline-offset: 3px; }
+  .label-area:focus, .capture:focus { outline: none; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+             clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .skip { position: absolute; left: 1rem; top: -4rem; z-index: 10; background: var(--ink); color: #fff;
+          padding: .6rem 1rem; text-decoration: none; font-weight: 700; }
+  .skip:focus { top: 1rem; }
+  .wrap { max-width: 68rem; margin: 0 auto; padding: 0 1.1rem; }
+
+  /* ---------- 위쪽 줄 ---------- */
+  .top { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap;
+         padding-top: 1rem; padding-bottom: 1rem; }
+  .top img { height: 3rem; width: auto; }
+  .toggles { display: flex; gap: .5rem; flex-wrap: wrap; }
+  @media (max-width: 599px) {
+    .top img { height: 2.6rem; }
+    .toggles { flex: 1 1 100%; }
+    .toggles .toggle { flex: 1 1 0; justify-content: center; }
+  }
+  .toggle { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.75rem; padding: .35rem .8rem;
+            border: 2px solid var(--ink); border-radius: 8px; background: var(--paper); font-size: .9rem;
+            font-weight: 700; cursor: pointer; }
+  .toggle svg { width: 1.2em; height: 1.2em; flex: none; }
+  .toggle .ga { font-size: 1.15em; line-height: 1; font-weight: 800; }
+  .toggle[aria-pressed="true"] { background: var(--ink); color: #fff; }
+  .toggle:disabled { border-color: var(--rule); color: var(--soft-ink); cursor: not-allowed; }
+
+  /* ---------- 첫 화면 ---------- */
+  .stage { display: grid; gap: 1.6rem 3.5rem; padding-block: .6rem 3rem;
+           grid-template-areas: "intro" "label" "capture"; }
+  .intro { grid-area: intro; }
+  .label-area { grid-area: label; }
+  .capture { grid-area: capture; }
+  @media (min-width: 900px) {
+    .stage { grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+             grid-template-areas: "intro label" "capture label"; align-items: start; padding-top: 2.2rem; }
+    .label-area { position: sticky; top: 1.5rem; }
+  }
+  h1 { font-size: clamp(1.8rem, 6.6vw, 2.9rem); line-height: 1.22; font-weight: 800; letter-spacing: -.035em; text-wrap: balance; max-width: 13em; }
+  .intro p { margin-top: .9rem; max-width: 30em; color: var(--soft-ink); font-size: 1.05rem; }
+
+  /* ---------- 식품표시사항 표 ---------- */
+  .label { background: var(--paper); border: 3px solid var(--ink); box-shadow: -8px 8px 0 var(--logo-blue);
+           margin-left: 8px; }
+  @media (min-width: 900px) { .label { box-shadow: -12px 12px 0 var(--logo-blue); margin-left: 12px; } }
+  .label table { width: 100%; border-collapse: collapse; }
+  .label-title { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem;
+                 padding: .55rem .9rem .5rem; border-bottom: 3px solid var(--ink); }
+  .label-title strong { font-size: 1.2rem; font-weight: 800; letter-spacing: -.01em; }
+  .label-title span { font-size: .85rem; color: var(--soft-ink); }
+  .label th, .label td { text-align: left; vertical-align: top; padding: .75rem .9rem; }
+  .label tr + tr th, .label tr + tr td { border-top: 1.5px solid var(--ink); }
+  .label th { width: 5.6rem; border-right: 1.5px solid var(--ink); font-size: .92rem; font-weight: 700; line-height: 1.4; }
+  .label td { font-size: 1.08rem; font-weight: 600; }
+  .label .v-name { font-size: 1.45rem; font-weight: 800; line-height: 1.3; letter-spacing: -.02em; }
+  .label .missing { color: var(--soft-ink); font-weight: 500; font-size: 1rem; }
+  .label .v-allergy { font-weight: 700; line-height: 1.8; }
+  .label mark { background: var(--red); color: #fff; padding: .05em .3em; }
+  .label .expiry { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .6rem; }
+  .label .until { font-size: 1rem; }
+  .dday { font-size: .95rem; font-weight: 800; padding: .05rem .45rem; border: 2px solid var(--ink); }
+  .dday.warn { border-color: var(--red); color: var(--red); }
+  .dday.danger { background: var(--red); border-color: var(--red); color: #fff; }
+  .label tr.alert th, .label tr.alert td { background: var(--red); color: #fff; border-top-color: var(--ink); }
+  .label tr.alert th { border-right-color: #fff; }
+  .label tr.alert p + p { margin-top: .25rem; }
+  .label tr.clear td { font-weight: 500; font-size: 1rem; }
+  /* 소리로 읽는 동안 지금 읽는 줄 */
+  .label tr.reading th, .label tr.reading td { background: var(--read); box-shadow: inset 0 -4px 0 var(--logo-blue); }
+  .label tr.alert.reading th, .label tr.alert.reading td { background: var(--red); box-shadow: inset 0 -5px 0 #fff; }
+
+  /* 잉크젯 날짜 */
+  .inkjet { height: 1.75rem; width: auto; flex: none; display: block; }
+  .inkjet circle { fill: var(--ink); }
+  .printing .inkjet g { animation: ink 90ms linear both; animation-delay: calc(var(--i) * 20ms); }
+  @keyframes ink { from { opacity: 0; } to { opacity: 1; } }
+
+  .label-body { padding: 1.2rem .95rem 1.3rem; }
+  .label-body p { font-size: 1.08rem; font-weight: 700; }
+  .label-body .btn-row { margin-top: 1rem; }
+  .head-dots { display: flex; gap: .45rem; margin-top: 1rem; }
+  .head-dots i { width: .55rem; height: .55rem; border-radius: 50%; background: var(--ink); opacity: .15;
+                 animation: head 1.2s steps(1) infinite; animation-delay: calc(var(--i) * 100ms); }
+  @keyframes head { 0% { opacity: 1; } 40% { opacity: .15; } }
+
+  .label-note { margin: .8rem 0 0 8px; color: var(--soft-ink); font-size: .95rem; }
+  .label-actions { display: flex; gap: .6rem; flex-wrap: wrap; margin: 1.2rem 0 0 8px; }
+  .label-actions:empty { display: none; }
+  .label-actions .btn { flex: 1 1 auto; }
+  @media (min-width: 900px) { .label-actions .narrow-only { display: none; } }
+  @media (min-width: 900px) { .label-note, .label-actions { margin-left: 12px; } }
+
+  /* ---------- 버튼 ---------- */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 3.1rem;
+         padding: .5rem 1.15rem; border: 2px solid var(--ink); border-radius: 10px; background: var(--paper);
+         font-weight: 700; font-size: 1rem; cursor: pointer; text-decoration: none; text-align: center; }
+  .btn:hover { background: #f1f4fb; }
+  .btn svg { width: 1.25em; height: 1.25em; flex: none; }
+  .btn.primary { background: var(--deep-blue); border-color: var(--deep-blue); color: #fff; }
+  .btn.primary:hover { background: var(--deep-blue-hover); border-color: var(--deep-blue-hover); }
+  .btn:disabled { background: #e8eaee; border-color: #e8eaee; color: #5d636c; cursor: not-allowed; }
+  .btn.wide { width: 100%; min-height: 3.5rem; font-size: 1.08rem; }
+  .btn-row { display: flex; gap: .6rem; flex-wrap: wrap; }
+  .btn-row .btn { flex: 1 1 10rem; }
+  .text-btn { border: 0; background: none; padding: .5rem 0; min-height: 2.75rem; cursor: pointer;
+              color: var(--soft-ink); text-decoration: underline; text-underline-offset: .2em; font-size: .95rem; }
+  .text-btn.danger { color: var(--red); }
+
+  /* ---------- 식품 찍기 ---------- */
+  .capture h2, .more h2 { font-size: 1.35rem; font-weight: 800; letter-spacing: -.02em; }
+  .capture > p { margin-top: .35rem; color: var(--soft-ink); max-width: 32em; }
+  .picker { margin-top: 1.1rem; position: relative; }
+  .picker:focus-within { outline: 3px solid var(--deep-blue); outline-offset: 3px; }
+  .slots { display: grid; grid-template-columns: repeat(3, minmax(0, 9rem)); gap: .6rem; margin: .9rem 0 0; padding: 0; list-style: none; }
+  .slot { position: relative; aspect-ratio: 1; border: 2px dashed #9aa1ab; display: block; cursor: pointer; }
+  .slot.filled { border: 2px solid var(--ink); cursor: default; background: #eef0f3; }
+  .slot img { width: 100%; height: 100%; object-fit: cover; }
+  .slot .remove { position: absolute; left: 0; right: 0; bottom: 0; min-height: 2.75rem; border: 0;
+                  background: rgba(0, 0, 0, .78); color: #fff; font-weight: 700; font-size: .9rem; cursor: pointer; }
+  .slot .remove:hover { background: #000; }
+  .slot-plus { position: absolute; inset: 0; display: grid; place-items: center; color: #7b828c; }
+  .slot-plus svg { width: 1.6rem; height: 1.6rem; }
+  .capture .fine { margin-top: .8rem; color: var(--soft-ink); font-size: .9rem; }
+  .capture .analyze { margin-top: 1rem; }
+  .capture-note { margin-top: .8rem; font-weight: 700; }
+  .capture-note:empty { display: none; }
+
+  /* ---------- 아래쪽: 알레르기 있는 사람, 최근 기록 ---------- */
+  .more { display: grid; gap: 2.6rem 3.5rem; padding-block: 0 3rem; }
+  @media (min-width: 900px) { .more { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); } }
+  .more section { border-top: 3px solid var(--ink); padding-top: 1rem; }
+  .more section > p { margin-top: .35rem; color: var(--soft-ink); }
+  .name-input { display: block; width: 100%; max-width: 22rem; min-height: 3.1rem; margin-top: 1rem;
+                padding: .5rem .85rem; border: 2px solid var(--ink); border-radius: 8px; background: var(--paper); font-size: 1rem; }
+  .name-input::placeholder { color: #6b717a; }
+  .picks-label { margin-top: 1.1rem; font-weight: 700; }
+  .chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.4rem, 1fr)); gap: .45rem; margin: .5rem 0 1.1rem; }
+  .chip { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding: .3rem .6rem;
+          border: 1.5px solid #8d949e; border-radius: 6px; background: var(--paper); font-size: .95rem; cursor: pointer; text-align: left; }
+  .chip .box { width: 1.05em; height: 1.05em; flex: none; border: 2px solid var(--ink); position: relative; }
+  .chip[aria-pressed="true"] { border: 2px solid var(--deep-blue); background: var(--read); font-weight: 700; padding: calc(.3rem - .5px) calc(.6rem - .5px); }
+  .chip[aria-pressed="true"] .box { background: var(--deep-blue); border-color: var(--deep-blue); }
+  .chip[aria-pressed="true"] .box::after { content: ""; position: absolute; left: 28%; top: 6%; width: 32%; height: 60%;
+          border: solid #fff; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+  .form-msg { margin-top: .7rem; font-weight: 700; color: var(--red); }
+  .form-msg:empty { display: none; }
+  .members, .history { list-style: none; margin: 1.3rem 0 0; padding: 0; }
+  .members:empty { display: none; }
+  .members li, .history li { display: grid; gap: .1rem .9rem; padding: .7rem 0; border-top: 1px solid var(--rule); }
+  .members li { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .members li:last-child, .history li:last-child { border-bottom: 1px solid var(--rule); }
+  .who { font-weight: 800; font-size: 1.05rem; }
+  .what { color: var(--soft-ink); font-size: .95rem; }
+  .history li { grid-template-columns: minmax(0, 1fr); }
+  .history .h-name { font-weight: 800; }
+  .history .h-row { display: flex; flex-wrap: wrap; gap: 0 1rem; color: var(--soft-ink); font-size: .93rem; }
+  .history .h-row b { font-weight: 700; color: var(--ink); margin-right: .3rem; }
+  .history .empty { color: var(--soft-ink); border: 0; }
+
+  footer { border-top: 1px solid var(--rule); padding: 1.4rem 0 2.6rem; color: var(--soft-ink); font-size: .9rem; }
+  footer p { max-width: 46em; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .printing .inkjet g { animation: none; }
+    .head-dots i { animation: none; opacity: .6; }
+    html { scroll-behavior: auto; }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#capture">식품 찍기로 바로 가기</a>
+
+<header class="wrap top">
+  <img src="demo/logo.png" alt="SOFI, Sound of Food Information" width="720" height="306">
+  <div class="toggles">
+    <button type="button" class="toggle" id="soundToggle" aria-pressed="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path id="soundWave" d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>
+      <span id="soundLabel">음성 켜짐</span>
+    </button>
+    <button type="button" class="toggle" id="largeToggle" aria-pressed="false">
+      <span class="ga" aria-hidden="true">가</span>큰 글씨
+    </button>
+  </div>
+</header>
+
+<main>
+  <div class="wrap stage">
+    <div class="intro">
+      <h1>포장지 뒷면의 작은 글씨, 찍으면 소리로 읽어 드려요</h1>
+      <p>SOFI는 시각장애인을 위한 식품 스캐너예요. 식품을 찍으면 상품명, 유통기한, 알레르기 성분을 찾아 귀로 듣는 정보로 바꿔 줘요.</p>
+    </div>
+
+    <section class="label-area" id="labelArea" aria-labelledby="labelHeading" tabindex="-1">
+      <h2 class="sr-only" id="labelHeading">식품 정보</h2>
+      <div class="label" id="label"></div>
+      <div class="label-actions" id="labelActions"></div>
+      <p class="label-note" id="labelNote"></p>
+      <p class="sr-only" id="liveStatus" aria-live="polite"></p>
+    </section>
+
+    <section class="capture" id="capture" aria-labelledby="captureTitle" tabindex="-1">
+      <h2 id="captureTitle">식품 찍기</h2>
+      <p>바코드가 보이는 면과 원재료·유통기한이 적힌 면을 함께 찍으면 더 정확해요. 사진은 3장까지 올릴 수 있어요.</p>
+      <label class="btn wide picker" for="photoInput">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        사진 찍기 또는 고르기
+        <input class="sr-only" id="photoInput" type="file" accept="image/*" capture="environment" multiple>
+      </label>
+      <ul class="slots" id="thumbs" aria-label="고른 사진"></ul>
+      <p class="capture-note" id="captureNote" role="status"></p>
+      <button type="button" class="btn primary wide analyze" id="analyzeBtn" disabled>분석하기</button>
+      <p class="fine">밝은 곳에서 글자가 흔들리지 않게 찍어 주세요. 사진은 분석에만 쓰고 저장하지 않아요.</p>
+    </section>
+  </div>
+
+  <div class="wrap more">
+    <section aria-labelledby="familyTitle">
+      <h2 id="familyTitle">알레르기가 있는 사람</h2>
+      <p>등록해 두면 식품에 그 성분이 있을 때 이름을 불러 알려 드려요. 이 브라우저에만 저장하고 서버로 보내지 않아요.</p>
+      <form id="memberForm" novalidate>
+        <label class="sr-only" for="memberName">이름</label>
+        <input class="name-input" id="memberName" type="text" maxlength="20" placeholder="이름 (예: 엄마, 민수)" autocomplete="off">
+        <p class="picks-label" id="picksLabel">피해야 하는 성분 (여러 개 고를 수 있어요)</p>
+        <div class="chips" id="allergenChips" role="group" aria-labelledby="picksLabel"></div>
+        <button type="submit" class="btn primary">등록하기</button>
+        <p class="form-msg" id="formMsg"></p>
+        <p class="sr-only" id="memberStatus" aria-live="polite"></p>
+      </form>
+      <ul class="members" id="members" aria-label="등록된 사람"></ul>
+    </section>
+
+    <section aria-labelledby="historyTitle">
+      <h2 id="historyTitle">최근 확인한 식품</h2>
+      <p>이 브라우저에서 확인한 식품 5개까지 남겨 둬요.</p>
+      <ul class="history" id="history"></ul>
+      <button type="button" class="text-btn" id="clearHistory" hidden>기록 지우기</button>
+    </section>
+  </div>
+</main>
+
+<footer class="wrap">
+  <p>SOFI(Sound of Food Information)는 제21회 임베디드 소프트웨어 경진대회에서 대상(산업통상자원부 장관상)을 받은 작품이에요. 이 페이지는 누구나 써 볼 수 있는 웹 데모예요.</p>
+</footer>
+
+<script>
+"use strict";
+
+const ALLERGENS = ["난류", "우유", "메밀", "땅콩", "대두", "밀", "고등어", "게", "새우", "돼지고기",
+  "복숭아", "토마토", "아황산류", "호두", "닭고기", "쇠고기", "오징어", "조개류", "잣"];
+const MAX_PHOTOS = 3;
+const MAX_SIDE = 1600;
+const KEY = { members: "sofi.members", history: "sofi.history", sound: "sofi.sound", large: "sofi.large" };
+const $ = (id) => document.getElementById(id);
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+// ---------- 작은 도우미 ----------
+function el(tag, props, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props || {})) {
+    if (key === "class") node.className = value;
+    else if (key.startsWith("aria-") || key === "role" || key === "scope") node.setAttribute(key, value);
+    else node[key] = value;
+  }
+  for (const child of children.flat()) {
+    if (child === null || child === undefined || child === false) continue;
+    node.append(child instanceof Node ? child : String(child));
+  }
+  return node;
+}
+function load(key, fallback) {
+  try { const value = JSON.parse(localStorage.getItem(key)); return value === null ? fallback : value; }
+  catch (_) { return fallback; }
+}
+function save(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) { /* 저장 공간이 없으면 무시 */ }
+}
+const icons = {
+  speaker: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>',
+  stop: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>',
+  camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+};
+function withIcon(button, icon, text) {
+  button.innerHTML = icons[icon];  // 아이콘은 위에 고정된 SVG 문자열
+  button.append(text);
+  return button;
+}
+
+// ---------- 큰 글씨 ----------
+let large = load(KEY.large, false);
+function renderLarge() {
+  document.documentElement.classList.toggle("large", large);
+  $("largeToggle").setAttribute("aria-pressed", String(large));
+}
+$("largeToggle").onclick = () => { large = !large; save(KEY.large, large); renderLarge(); };
+
+// ---------- 음성 안내 ----------
+let soundOn = load(KEY.sound, true);
+const canSpeak = "speechSynthesis" in window;
+let koreanVoice = null;
+let speechRun = 0;
+let speaking = false;
+let utterances = [];  // 재생 중에 지워지지 않도록 붙잡아 둔다
+function pickVoice() {
+  if (!canSpeak) return;
+  const voices = speechSynthesis.getVoices();
+  koreanVoice = voices.find((v) => v.lang === "ko-KR") || voices.find((v) => v.lang && v.lang.startsWith("ko")) || null;
+}
+if (canSpeak) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+
+function clearReading() {
+  document.querySelectorAll("#label tr.reading").forEach((row) => row.classList.remove("reading"));
+}
+function setSpeaking(on) {
+  speaking = on;
+  renderListenButton();
+}
+// parts: [{ text, row }] — 읽는 동안 그 줄(row)을 표에서 강조한다.
+function speakParts(parts, force) {
+  if (!canSpeak || (!soundOn && !force)) return;
+  parts = parts.filter((part) => part.text);
+  if (!parts.length) return;
+  const run = ++speechRun;
+  speechSynthesis.cancel();
+  clearReading();
+  utterances = parts.map((part, index) => {
+    const utterance = new SpeechSynthesisUtterance(part.text);
+    utterance.lang = "ko-KR";
+    if (koreanVoice) utterance.voice = koreanVoice;
+    utterance.rate = 1;
+    utterance.onstart = () => {
+      if (run !== speechRun) return;
+      clearReading();
+      if (part.row && part.row.isConnected) part.row.classList.add("reading");
+      if (!speaking) setSpeaking(true);
+    };
+    const finish = () => {
+      if (run !== speechRun || index !== parts.length - 1) return;
+      clearReading();
+      setSpeaking(false);
+    };
+    utterance.onend = finish;
+    utterance.onerror = finish;
+    return utterance;
+  });
+  utterances.forEach((utterance) => speechSynthesis.speak(utterance));
+}
+function speak(text) { speakParts([{ text }]); }
+function stopSpeaking() {
+  speechRun++;
+  if (canSpeak) speechSynthesis.cancel();
+  clearReading();
+  setSpeaking(false);
+}
+
+function renderSoundToggle() {
+  const button = $("soundToggle");
+  button.setAttribute("aria-pressed", String(soundOn && canSpeak));
+  $("soundLabel").textContent = !canSpeak ? "음성 미지원 브라우저" : soundOn ? "음성 켜짐" : "음성 꺼짐";
+  $("soundWave").style.display = soundOn ? "" : "none";
+  button.disabled = !canSpeak;
+}
+$("soundToggle").onclick = () => {
+  soundOn = !soundOn;
+  save(KEY.sound, soundOn);
+  renderSoundToggle();
+  if (soundOn) speak("음성 안내를 켰어요.");
+  else stopSpeaking();
+};
+
+// ---------- 잉크젯 날짜 (5×7 점) ----------
+const DOTS = {
+  "0": ["01110", "10001", "10011", "10101", "11001", "10001", "01110"],
+  "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
+  "2": ["01110", "10001", "00001", "00010", "00100", "01000", "11111"],
+  "3": ["11111", "00010", "00100", "00010", "00001", "10001", "01110"],
+  "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
+  "5": ["11111", "10000", "11110", "00001", "00001", "10001", "01110"],
+  "6": ["00110", "01000", "10000", "11110", "10001", "10001", "01110"],
+  "7": ["11111", "00001", "00010", "00100", "01000", "01000", "01000"],
+  "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
+  "9": ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
+  ".": ["0", "0", "0", "0", "0", "0", "1"],
+};
+function inkjet(text) {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("class", "inkjet");
+  svg.setAttribute("aria-hidden", "true");
+  let x = 0;
+  let column = 0;
+  for (const char of text) {
+    const glyph = DOTS[char];
+    if (!glyph) continue;
+    for (let c = 0; c < glyph[0].length; c++) {
+      const group = document.createElementNS(SVG_NS, "g");
+      group.style.setProperty("--i", column++);
+      for (let r = 0; r < 7; r++) {
+        if (glyph[r][c] !== "1") continue;
+        const dot = document.createElementNS(SVG_NS, "circle");
+        dot.setAttribute("cx", x + c + 0.5);
+        dot.setAttribute("cy", r + 0.5);
+        dot.setAttribute("r", 0.4);
+        group.append(dot);
+      }
+      svg.append(group);
+    }
+    x += glyph[0].length + 1;
+  }
+  svg.setAttribute("viewBox", `0 0 ${Math.max(x - 1, 1)} 7`);
+  return svg;
+}
+
+// ---------- 알레르기 있는 사람 ----------
+let members = load(KEY.members, []);
+const picked = new Set();
+
+ALLERGENS.forEach((name) => {
+  const chip = el("button", { type: "button", class: "chip", "aria-pressed": "false" },
+    el("span", { class: "box", "aria-hidden": "true" }), name);
+  chip.onclick = () => {
+    const on = !picked.has(name);
+    on ? picked.add(name) : picked.delete(name);
+    chip.setAttribute("aria-pressed", String(on));
+  };
+  $("allergenChips").append(chip);
+});
+
+function renderMembers() {
+  const list = $("members");
+  list.innerHTML = "";
+  members.forEach((member, index) => {
+    const remove = el("button", { type: "button", class: "text-btn danger", "aria-label": `${member.name} 삭제` }, "삭제");
+    remove.onclick = () => {
+      members.splice(index, 1);
+      save(KEY.members, members);
+      renderMembers();
+      refreshLabel();
+      $("memberStatus").textContent = `${member.name}님을 삭제했어요.`;
+    };
+    list.append(el("li", {},
+      el("div", {}, el("div", { class: "who" }, member.name), el("div", { class: "what" }, member.allergy.join(", "))),
+      remove));
+  });
+}
+
+$("memberForm").onsubmit = (event) => {
+  event.preventDefault();
+  const nameInput = $("memberName");
+  const name = nameInput.value.trim();
+  const status = $("memberStatus");
+  const formMsg = $("formMsg");
+  if (!name) {
+    formMsg.textContent = status.textContent = "이름을 입력해 주세요.";
+    nameInput.focus();
+    return;
+  }
+  if (picked.size === 0) {
+    formMsg.textContent = status.textContent = "피해야 하는 성분을 하나 이상 골라 주세요.";
+    $("allergenChips").querySelector(".chip").focus();
+    return;
+  }
+  const allergy = ALLERGENS.filter((a) => picked.has(a));
+  const existing = members.find((m) => m.name === name);
+  if (existing) existing.allergy = allergy; else members.push({ name, allergy });
+  save(KEY.members, members);
+  renderMembers();
+  refreshLabel();
+  nameInput.value = "";
+  picked.clear();
+  document.querySelectorAll("#allergenChips .chip").forEach((chip) => chip.setAttribute("aria-pressed", "false"));
+  formMsg.textContent = "";
+  status.textContent = `${name}님(${allergy.join(", ")})을 등록했어요.`;
+};
+
+// ---------- 사진 ----------
+let photos = [];  // { file, url }
+
+function renderThumbs() {
+  const list = $("thumbs");
+  list.innerHTML = "";
+  photos.forEach((photo, index) => {
+    const remove = el("button", { type: "button", class: "remove", "aria-label": `${index + 1}번째 사진 빼기` }, "빼기");
+    remove.onclick = () => {
+      URL.revokeObjectURL(photo.url);
+      photos.splice(index, 1);
+      renderThumbs();
+      const next = $("thumbs").querySelector(".remove") || $("photoInput");
+      next.focus();
+    };
+    list.append(el("li", { class: "slot filled" }, el("img", { src: photo.url, alt: `고른 사진 ${index + 1}` }), remove));
+  });
+  // 빈 칸도 눌러서 사진을 고를 수 있다(키보드·스크린리더는 위의 버튼을 쓴다).
+  for (let i = photos.length; i < MAX_PHOTOS; i++) {
+    const slot = el("li", { class: "slot", "aria-hidden": "true" });
+    slot.innerHTML = `<span class="slot-plus">${icons.plus}</span>`;
+    slot.onclick = () => $("photoInput").click();
+    list.append(slot);
+  }
+  $("analyzeBtn").disabled = photos.length === 0;
+  $("analyzeBtn").textContent = photos.length ? `사진 ${photos.length}장 분석하기` : "사진을 고르면 분석할 수 있어요";
+}
+
+$("photoInput").onchange = (event) => {
+  const files = Array.from(event.target.files).filter((file) => file.type.startsWith("image/"));
+  const room = MAX_PHOTOS - photos.length;
+  files.slice(0, room).forEach((file) => photos.push({ file, url: URL.createObjectURL(file) }));
+  const message = files.length > room ? `사진은 ${MAX_PHOTOS}장까지만 올릴 수 있어요.` : "";
+  $("captureNote").textContent = message;
+  if (message) speak(message);
+  event.target.value = "";
+  renderThumbs();
+  if (files.length) $("capture").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" });
+};
+
+async function toBase64(file) {
+  // 큰 사진은 긴 변을 1600px로 줄여서 보낸다(업로드가 빠르고 서버 용량 제한에 안 걸림).
+  let bitmap;
+  try { bitmap = await createImageBitmap(file); }
+  catch (_) { bitmap = await loadWithImageTag(file); }
+  const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", 0.88).split(",")[1];
+}
+function loadWithImageTag(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("이미지를 열 수 없어요"));
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+// ---------- 식품표시사항 표 ----------
+// view: { mode: "example" | "result" | "loading" | "message", data, message }
+let view = null;
+let speechParts = [];
+let listenButton = null;
+
+// '2024년05월12일' → Date
+function parseServerDate(text) {
+  const match = /^(\d{4})년(\d{1,2})월(\d{1,2})일$/.exec(text || "");
+  return match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : null;
+}
+function describeExpiry(date) {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const days = Math.round((date - today) / 86400000);
+  const label = `${date.getFullYear()}년 ${date.getMonth() + 1}월 ${date.getDate()}일`;
+  const print = `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, "0")}.${String(date.getDate()).padStart(2, "0")}`;
+  if (days < 0) return { label, print, days, badge: `${-days}일 지남`, kind: "danger", speech: `${label}로, ${-days}일 지났어요. 드시지 마세요.` };
+  if (days === 0) return { label, print, days, badge: "오늘까지", kind: "warn", speech: `${label}, 오늘까지예요.` };
+  if (days <= 3) return { label, print, days, badge: `D-${days}`, kind: "warn", speech: `${label}까지로, ${days}일 남았어요.` };
+  return { label, print, days, badge: `D-${days}`, kind: "ok", speech: `${label}까지로, ${days}일 남았어요.` };
+}
+function exampleData() {
+  const date = new Date(); date.setDate(date.getDate() + 24);
+  const pad = (n) => String(n).padStart(2, "0");
+  return { name: "땅콩버터 쿠키", allergy: ["밀", "땅콩", "우유", "대두", "난류"],
+           date: `${date.getFullYear()}년${pad(date.getMonth() + 1)}월${pad(date.getDate())}일` };
+}
+
+function labelTitle(right) {
+  return el("div", { class: "label-title" }, el("strong", {}, "식품표시사항"), right ? el("span", {}, right) : null);
+}
+function row(head, value, cls) {
+  return el("tr", { class: cls || "" }, el("th", { scope: "row" }, head), el("td", {}, value));
+}
+
+function setView(next) {
+  view = next;
+  drawLabel();
+}
+function refreshLabel() {
+  if (view && (view.mode === "example" || view.mode === "result")) drawLabel();
+}
+
+// 표를 그리고, 소리로 읽을 문장들을 표의 줄과 짝지어 둔다.
+function drawLabel(printing) {
+  const box = $("label");
+  const actions = $("labelActions");
+  const note = $("labelNote");
+  box.innerHTML = "";
+  actions.innerHTML = "";
+  box.classList.toggle("printing", Boolean(printing));
+  speechParts = [];
+  listenButton = null;
+  if (speaking) stopSpeaking();
+
+  if (view.mode === "loading") {
+    box.append(labelTitle("읽는 중"), el("div", { class: "label-body", role: "status" },
+      el("p", {}, "사진에서 글자와 바코드를 읽고 있어요…"),
+      el("div", { class: "head-dots", "aria-hidden": "true" },
+        Array.from({ length: 12 }, (_, i) => { const dot = el("i"); dot.style.setProperty("--i", i); return dot; }))));
+    note.textContent = "사진 크기와 인터넷 속도에 따라 몇 초 걸릴 수 있어요.";
+    return;
+  }
+  if (view.mode === "message") {
+    const again = el("button", { type: "button", class: "btn primary" }, view.retryLabel || "다시 분석하기");
+    again.onclick = view.retry;
+    box.append(labelTitle(), el("div", { class: "label-body", role: "alert" }, el("p", {}, view.message),
+      el("div", { class: "btn-row" }, again)));
+    note.textContent = "";
+    return;
+  }
+
+  const data = view.data;
+  const name = data.name || "";
+  const allergy = Array.isArray(data.allergy) ? data.allergy : [];
+  const expiryDate = parseServerDate(data.date);
+  const expiry = expiryDate ? describeExpiry(expiryDate) : null;
+
+  // 등록한 사람과 비교
+  const hits = members
+    .map((member) => ({ name: member.name, found: member.allergy.filter((a) => allergy.includes(a)) }))
+    .filter((hit) => hit.found.length);
+  const hitSet = new Set(hits.flatMap((hit) => hit.found));
+
+  const nameRow = row("제품명", name ? el("span", { class: "v-name" }, name) : el("span", { class: "missing" }, "찾지 못했어요"));
+  const expiryRow = row("유통기한", expiry
+    ? el("div", { class: "expiry" },
+        inkjet(expiry.print),
+        el("span", { class: "sr-only" }, expiry.label),
+        el("span", { class: "until" }, "까지"),
+        el("span", { class: "dday " + expiry.kind }, expiry.badge))
+    : el("span", { class: "missing" }, "찾지 못했어요"));
+  const allergyValue = allergy.length
+    ? el("span", { class: "v-allergy" },
+        allergy.flatMap((a, i) => [i ? ", " : null, hitSet.has(a) ? el("mark", {}, a) : a]), " 함유")
+    : el("span", { class: "missing" }, "표시된 성분을 찾지 못했어요");
+  const allergyHead = el("th", { scope: "row" }, "알레르기", el("br"), "유발물질");
+  const allergyRow = el("tr", {}, allergyHead, el("td", {}, allergyValue));
+
+  const table = el("table", {}, el("caption", { class: "sr-only" }, view.mode === "example" ? "식품표시사항 예시" : "방금 찍은 식품의 식품표시사항"));
+  const body = el("tbody", {}, nameRow, expiryRow, allergyRow);
+  table.append(body);
+
+  speechParts.push({ text: name ? `${name}.` : "상품명은 찾지 못했어요.", row: nameRow });
+  speechParts.push({ text: expiry ? `유통기한은 ${expiry.speech}` : "유통기한은 찾지 못했어요.", row: expiryRow });
+  speechParts.push({ text: allergy.length ? `알레르기 성분은 ${allergy.join(", ")}입니다.` : "알레르기 성분은 찾지 못했어요.", row: allergyRow });
+
+  const warnings = hits.map((hit) => `${hit.name}님 주의: ${hit.found.join(", ")} 성분이 들어 있어요.`);
+  if (expiry && expiry.kind === "danger") warnings.push(`유통기한이 ${-expiry.days}일 지났어요.`);
+  if (warnings.length) {
+    const alertRow = el("tr", { class: "alert" }, el("th", { scope: "row" }, "주의"),
+      el("td", {}, warnings.map((line) => el("p", {}, line))));
+    body.append(alertRow);
+    if (hits.length) speechParts.push({ text: "주의하세요. " + warnings.slice(0, hits.length).join(" "), row: alertRow });
+  } else if (members.length && allergy.length) {
+    const clearRow = row("주의", "등록한 사람에게 해당하는 성분은 없어요.", "clear");
+    body.append(clearRow);
+    speechParts.push({ text: "등록한 사람에게 해당하는 알레르기 성분은 없어요.", row: clearRow });
+  }
+
+  box.append(labelTitle(view.mode === "example" ? "예시" : null), table);
+
+  listenButton = el("button", { type: "button", class: "btn" });
+  listenButton.onclick = () => (speaking ? stopSpeaking() : speakParts(speechParts, true));
+  listenButton.disabled = !canSpeak;
+  actions.append(listenButton);
+  renderListenButton();
+
+  if (view.mode === "example") {
+    note.textContent = "예시 라벨이에요. 식품을 찍으면 이 표가 그 식품의 정보로 바뀌어요.";
+    actions.prepend(withIcon(el("button", { type: "button", class: "btn primary narrow-only", onclick: () => $("photoInput").click() }), "camera", "내 식품 찍기"));
+  } else {
+    note.textContent = "방금 찍은 식품이에요.";
+    actions.append(withIcon(el("button", { type: "button", class: "btn primary", onclick: startOver }), "camera", "다른 식품 찍기"));
+  }
+}
+function renderListenButton() {
+  if (!listenButton) return;
+  const idle = view && view.mode === "example" ? "예시 듣기" : "다시 듣기";
+  if (!canSpeak) withIcon(listenButton, "speaker", "이 브라우저는 소리를 지원하지 않아요");
+  else if (speaking) withIcon(listenButton, "stop", "그만 듣기");
+  else withIcon(listenButton, "speaker", idle);
+}
+
+function startOver() {
+  photos.forEach((photo) => URL.revokeObjectURL(photo.url));
+  photos = [];
+  renderThumbs();
+  $("captureNote").textContent = "";
+  stopSpeaking();
+  setView({ mode: "example", data: exampleData() });
+  $("capture").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  $("photoInput").focus({ preventScroll: true });
+}
+
+// ---------- 분석 ----------
+function showMessage(message) {
+  setView({ mode: "message", message, retry: () => (photos.length ? $("analyzeBtn").click() : startOver()),
+            retryLabel: photos.length ? "다시 분석하기" : "다시 찍기" });
+  $("liveStatus").textContent = message;
+  speak(message);
+}
+
+$("analyzeBtn").onclick = async () => {
+  if (!photos.length) return;
+  const button = $("analyzeBtn");
+  button.disabled = true;
+  stopSpeaking();
+  setView({ mode: "loading" });
+  $("labelArea").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  $("liveStatus").textContent = "사진을 분석하고 있어요.";
+  speak("분석하고 있어요. 잠시만 기다려 주세요.");
+
+  try {
+    const images = [];
+    for (const photo of photos) images.push(await toBase64(photo.file));
+    const response = await fetch("demo/scan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ images }),
+    });
+    let data = {};
+    try { data = await response.json(); } catch (_) { /* 본문 없음 */ }
+    if (!response.ok) {
+      showMessage(response.status === 413 ? "사진 용량이 너무 커요. 사진 수를 줄여서 다시 시도해 주세요."
+        : (data.message || "분석하지 못했어요. 잠시 뒤 다시 시도해 주세요."));
+    } else {
+      renderAnalysis(data);
+    }
+  } catch (error) {
+    showMessage("서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.");
+  } finally {
+    button.disabled = photos.length === 0;
+    $("labelArea").focus({ preventScroll: true });
+  }
+};
+
+function renderAnalysis(data) {
+  const allergy = Array.isArray(data.allergy) ? data.allergy : [];
+  const expiryDate = parseServerDate(data.date);
+  if (!data.name && !allergy.length && !expiryDate) {
+    showMessage("식품 정보를 찾지 못했어요. 바코드나 원재료 글자가 잘 보이게 다시 찍어 주세요.");
+    return;
+  }
+  view = { mode: "result", data };
+  drawLabel(!matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const fullSpeech = speechParts.map((part) => part.text).join(" ");
+  $("liveStatus").textContent = fullSpeech;
+  speakParts(speechParts);
+  addHistory({ name: data.name || "상품명 없음", date: expiryDate ? describeExpiry(expiryDate).label : "", allergy, at: Date.now() });
+}
+
+// ---------- 최근 기록 ----------
+let history = load(KEY.history, []);
+function addHistory(item) {
+  history = [item, ...history].slice(0, 5);
+  save(KEY.history, history);
+  renderHistory();
+}
+function renderHistory() {
+  const list = $("history");
+  list.innerHTML = "";
+  if (!history.length) list.append(el("li", { class: "empty" }, "아직 확인한 식품이 없어요. 위에서 식품을 찍어 보세요."));
+  history.forEach((item) => list.append(el("li", {},
+    el("span", { class: "h-name" }, item.name),
+    el("span", { class: "h-row" },
+      item.date ? el("span", {}, el("b", {}, "유통기한"), item.date) : null,
+      el("span", {}, el("b", {}, "알레르기"), item.allergy.length ? item.allergy.join(", ") : "없음")))));
+  $("clearHistory").hidden = history.length === 0;
+}
+$("clearHistory").onclick = () => { history = []; save(KEY.history, history); renderHistory(); };
+
+renderLarge();
+renderSoundToggle();
+renderMembers();
+renderThumbs();
+renderHistory();
+setView({ mode: "example", data: exampleData() });
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+# 사용법: aiserver 폴더에서  docker compose up -d --build
+services:
+  sofi-ai:
+    build: .
+    container_name: sofi-ai
+    env_file: .env              # .env.example 을 복사해서 만들기
+    environment:
+      SOFI_DATA_DIR: /data
+    ports:
+      - "5501:5501"
+    volumes:
+      - ./data:/data            # user.json · product.json · image/ 가 여기에 남음
+    restart: unless-stopped
