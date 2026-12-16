@@ -8,7 +8,7 @@ ESP32-CAM과 webOS 웹앱이 보낸 식품 사진에서 상품명(바코드), �
 |---|---|
 | `app.py` | Flask 앱과 API 경로. 실행 시작점 |
 | `config.py` | 설정값을 환경변수나 `.env`에서 읽음 |
-| `food_scanner.py` | 사진 디코딩, 바코드 인식(pyzbar), 상품명 검색, CLOVA OCR 호출, 여러 장의 결과 합치기 |
+| `food_scanner.py` | 사진 디코딩, 바코드 인식(pyzbar), 상품명 검색(유통상품 표준DB → 식품안전나라), CLOVA OCR 호출, 여러 장의 결과 합치기 |
 | `food_parser.py` | OCR 글자에서 알레르기 유발 식품과 유통기한 찾기 (외부 호출 없는 순수 함수) |
 | `storage.py` | `user.json`·`product.json` 읽기와 쓰기 (동시 쓰기 잠금, 안전한 저장) |
 | `rate_limit.py` | 데모 분석 요청의 IP별 횟수 제한 |
@@ -45,6 +45,7 @@ python app.py
 |---|---|---|
 | `CLOVA_OCR_URL` | (없음) | CLOVA OCR API Gateway 주소 |
 | `CLOVA_OCR_SECRET` | (없음) | CLOVA OCR 시크릿 키 |
+| `FOODSAFETY_API_KEY` | (없음) | 식품안전나라 인증키(무료). 표준DB에 없는 상품명을 한 번 더 찾음. 비우면 건너뜀 |
 | `FLASK_HOST` / `FLASK_PORT` | `0.0.0.0` / `5501` | 서버 주소와 포트 |
 | `FLASK_DEBUG` | `0` | 외부에 열린 서버에서는 켜지 마세요 (디버거로 원격 코드 실행 가능) |
 | `REQUEST_TIMEOUT` | `10` | OCR·상품 검색 요청 제한 시간(초) |

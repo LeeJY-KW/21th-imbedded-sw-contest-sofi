@@ -6,7 +6,8 @@ from PIL import Image
 
 from app import create_app
 from config import Settings
-from food_scanner import FoodScanner, parse_product_name
+from food_scanner import (ChainedLookup, FoodScanner, FoodSafetyLookup, parse_food_safety_name,
+                          parse_product_name)
 
 
 def _jpeg_base64():
@@ -107,3 +108,38 @@ def test_parse_product_name():
     assert parse_product_name(page, '0000000000000') is None
     assert parse_product_name('<p>1234567890123</p><strong>에 대한 검색 결과가 없습니다.</strong>',
                               '1234567890123') is None
+
+
+def test_parse_food_safety_name():
+    found = {'C005': {'total_count': '1', 'row': [
+        {'PRDLST_NM': '요거트 시리얼', 'BAR_CD': '8809261539906', 'BSSH_NM': '(주)씨알푸드'}],
+        'RESULT': {'CODE': 'INFO-000', 'MSG': '정상처리되었습니다.'}}}
+    assert parse_food_safety_name(found, '8809261539906') == '요거트 시리얼'
+    assert parse_food_safety_name(found, '8800000000000') is None   # 다른 바코드 줄은 무시
+    empty = {'C005': {'total_count': '0', 'RESULT': {'CODE': 'INFO-200', 'MSG': '해당하는 데이터가 없습니다.'}}}
+    assert parse_food_safety_name(empty, '8809261539906') is None
+    bad_key = {'RESULT': {'CODE': 'INFO-100', 'MSG': '인증키가 유효하지 않습니다.'}}
+    assert parse_food_safety_name(bad_key, '8809261539906') is None
+
+
+def test_food_safety_lookup_skips_without_key(monkeypatch):
+    def fail(*args, **kwargs):
+        raise AssertionError('인증키가 없으면 요청하지 않아야 함')
+    monkeypatch.setattr('food_scanner.requests.get', fail)
+    assert FoodSafetyLookup('https://example.invalid/api', '', 5)('8809261539906') is None
+
+
+def test_chained_lookup_uses_next_source_only_when_needed():
+    calls = []
+
+    def first(code):
+        calls.append('first')
+        return '신라면' if code == '1' else None
+
+    def second(code):
+        calls.append('second')
+        return '요거트 시리얼'
+
+    lookup = ChainedLookup(first, second)
+    assert lookup('1') == '신라면' and calls == ['first']
+    assert lookup('2') == '요거트 시리얼' and calls == ['first', 'first', 'second']

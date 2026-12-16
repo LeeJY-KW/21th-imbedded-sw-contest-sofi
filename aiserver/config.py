@@ -56,6 +56,10 @@ class Settings:
     product_search_url: str = 'http://www.allproductkorea.or.kr/products/search'
     request_timeout: int = 10  # 외부 요청 제한 시간(초)
 
+    # 위 사이트에 없을 때 한 번 더 찾는 식품안전나라(식약처) 바코드 API. 인증키가 비어 있으면 건너뛴다.
+    foodsafety_api_url: str = 'https://openapi.foodsafetykorea.go.kr/api'
+    foodsafety_api_key: str = ''
+
     # 데이터 저장 위치
     data_dir: str = BASE_DIR
     save_images: bool = True  # 받은 사진을 data_dir/image 에 남길지
@@ -111,6 +115,8 @@ class Settings:
             clova_ocr_secret=_env_str('CLOVA_OCR_SECRET', ''),
             product_search_url=_env_str('PRODUCT_SEARCH_URL', cls.product_search_url),
             request_timeout=_env_int('REQUEST_TIMEOUT', cls.request_timeout),
+            foodsafety_api_url=_env_str('FOODSAFETY_API_URL', cls.foodsafety_api_url),
+            foodsafety_api_key=_env_str('FOODSAFETY_API_KEY', ''),
             data_dir=_env_str('SOFI_DATA_DIR', cls.data_dir) or cls.data_dir,
             save_images=_env_bool('SAVE_IMAGES', cls.save_images),
             max_upload_mb=_env_int('MAX_UPLOAD_MB', cls.max_upload_mb),

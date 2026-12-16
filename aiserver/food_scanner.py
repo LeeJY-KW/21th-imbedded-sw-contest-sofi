@@ -1,5 +1,7 @@
 """사진 한 장을 받아 바코드 → 상품명, OCR → 알레르기·유통기한을 뽑는다.
 
+상품명은 유통상품 표준DB에서 먼저 찾고, 없으면 식품안전나라(식약처) 바코드 API로 한 번 더 찾는다.
+
 한 식품을 여러 장(바코드 면, 성분표 면 등)으로 찍어 보내므로, 결과는 ScanSession에
 모아 두었다가 /ImgReceive 요청이 오면 한 건으로 꺼낸다.
 """
@@ -86,6 +88,63 @@ def parse_product_name(page: str, barcode: str) -> Optional[str]:
     if not name or '검색 결과가 없습니다' in name:
         return None
     return name
+
+
+class FoodSafetyLookup:
+    """식품안전나라 공공 API(C005 바코드연계제품정보)에서 상품명을 찾는다. 인증키가 없으면 건너뛴다."""
+
+    SERVICE = 'C005'
+
+    def __init__(self, api_url: str, api_key: str, timeout: int):
+        self.api_url = api_url.rstrip('/')
+        self.api_key = api_key
+        self.timeout = timeout
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.api_url and self.api_key)
+
+    def __call__(self, barcode: str) -> Optional[str]:
+        if not self.enabled or not barcode.isdigit():
+            return None
+        url = f'{self.api_url}/{self.api_key}/{self.SERVICE}/json/1/5/BAR_CD={barcode}'
+        try:
+            response = requests.get(url, timeout=self.timeout)
+            response.raise_for_status()
+            data = response.json()
+        except (requests.RequestException, ValueError) as error:
+            # 인증키가 주소에 들어 있으므로 오류 문구(주소 포함)는 남기지 않는다.
+            logger.warning('식품안전나라 검색 실패 (바코드 %s): %s', barcode, type(error).__name__)
+            return None
+        return parse_food_safety_name(data, barcode)
+
+
+def parse_food_safety_name(data: dict, barcode: str) -> Optional[str]:
+    """C005 응답에서 바코드가 같은 첫 상품명을 고른다. 인증키 오류 등은 로그만 남긴다."""
+    body = data.get(FoodSafetyLookup.SERVICE, data) if isinstance(data, dict) else {}
+    result = body.get('RESULT') or {}
+    code = result.get('CODE', '')
+    if code not in ('INFO-000', 'INFO-200'):
+        logger.warning('식품안전나라 응답 오류: %s %s', code, result.get('MSG', ''))
+    for row in body.get('row') or []:
+        name = (row.get('PRDLST_NM') or '').strip()
+        if name and row.get('BAR_CD', barcode) == barcode:
+            return name
+    return None
+
+
+class ChainedLookup:
+    """여러 조회처를 차례로 물어보고, 처음 찾은 상품명을 돌려준다."""
+
+    def __init__(self, *lookups: Callable[[str], Optional[str]]):
+        self.lookups = lookups
+
+    def __call__(self, barcode: str) -> Optional[str]:
+        for lookup in self.lookups:
+            name = lookup(barcode)
+            if name:
+                return name
+        return None
 
 
 # ---------------------------------------------------------------------------
@@ -185,7 +244,11 @@ class FoodScanner:
         self.settings = settings
         self.ocr = ocr or ClovaOcrClient(settings.clova_ocr_url, settings.clova_ocr_secret,
                                          settings.request_timeout)
-        self.lookup = lookup or ProductLookup(settings.product_search_url, settings.request_timeout)
+        self.lookup = lookup or ChainedLookup(
+            ProductLookup(settings.product_search_url, settings.request_timeout),
+            FoodSafetyLookup(settings.foodsafety_api_url, settings.foodsafety_api_key,
+                             settings.request_timeout),
+        )
         self.barcode_decoder = barcode_decoder
         self.session = ScanSession()
 

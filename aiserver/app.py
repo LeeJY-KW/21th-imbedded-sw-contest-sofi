@@ -50,6 +50,8 @@ def create_app(settings: Optional[Settings] = None, scanner: Optional[FoodScanne
 
     if not settings.ocr_enabled:
         logger.warning('CLOVA OCR 설정이 없습니다. 알레르기·유통기한 인식이 동작하지 않습니다.')
+    if not settings.foodsafety_api_key:
+        logger.info('FOODSAFETY_API_KEY 가 없어 상품명은 유통상품 표준DB에서만 찾습니다.')
 
     # ---------------- 접속 비밀번호(선택) ----------------
 
