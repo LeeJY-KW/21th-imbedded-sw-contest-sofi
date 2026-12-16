@@ -2,6 +2,16 @@ plugins {
     id 'com.android.application'
 }
 
+// 서버 주소는 코드에 적지 않고 mobile_app/local.properties (git에 안 올라감)에서 읽는다.
+//   예) sofi.serverUrl=http://SERVER_IP:5501
+// 값이 없으면 에뮬레이터에서 PC의 localhost를 가리키는 주소를 쓴다.
+def localProps = new Properties()
+def localPropsFile = rootProject.file('local.properties')
+if (localPropsFile.exists()) {
+    localPropsFile.withInputStream { localProps.load(it) }
+}
+def sofiServerUrl = localProps.getProperty('sofi.serverUrl', 'http://10.0.2.2:5501')
+
 android {
     namespace 'com.sofi.sofi_app'
     compileSdk 34
@@ -14,6 +24,8 @@ android {
         versionName "1.0"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField "String", "SERVER_URL", "\"${sofiServerUrl}\""
     }
 
     buildTypes {

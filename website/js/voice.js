@@ -1,4 +1,4 @@
-server_ip = "http://203.253.176.254:10500"
+// server_ip 는 js/config.js 에서 정의합니다.
 var BridgeVoice = new WebOSServiceBridge();
 var url, params, sentence, temp;
 
@@ -50,41 +50,6 @@ function ttsSpeak(tts) {
     language: "ko-KR",
   };
   BridgeVoice.call(url, JSON.stringify(params));
-}
-
-//음성으로 볼륨 조절
-function setVolume(volume) {
-  var url = "luna://com.webos.service.audio/master/setVolume";
-  var params = {
-    soundOutput: "pcm_output",
-    volume: volume,
-  };
-  BridgeVoice.call(url, JSON.stringify(params));
-}
-
-//카메라 사진 촬영 후 서버로 전송
-async function uploadPic_voice() {
-  var video = document.getElementById("video");
-  var canvas = document.getElementById("canvas");
-  var context = canvas.getContext("2d");
-  context.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-  var imageData = canvas
-    .toDataURL("image/jpeg")
-    .replace(/^data:image\/jpeg;base64,/, "");
-
-  fetch(server_ip + "/ImgSend", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ data: imageData }),
-  })
-    .then((response) => response.json())
-    .then((data) => console.log("Server response:", data))
-    .catch((error) =>
-      console.error("Error capturing and uploading photo:", error)
-    );
 }
 
 //음성인식 사용자 작동 설계

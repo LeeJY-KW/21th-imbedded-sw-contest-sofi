@@ -53,3 +53,16 @@ ESP32-CAM → Flask 서버 → 이미지 저장 및 처리<br>
 - `appinfo.json`: webOS 앱 설정 (진입점 `website/index.html`)
 
 ---
+
+## 🔐 실행 전 설정
+
+API 키·Wi-Fi 비밀번호·서버 주소는 코드에 적지 않고 아래 파일에서 읽습니다. `.env`, `secrets.h`, `local.properties`는 git에 올라가지 않습니다.
+
+| 구성 요소 | 설정 방법 |
+|---|---|
+| `aiserver/` (Flask) | `pip install -r aiserver/requirements.txt` 후 `aiserver/.env.example`을 `aiserver/.env`로 복사하고 CLOVA OCR 주소·시크릿을 채웁니다. 디버그 모드는 기본으로 꺼져 있습니다(`FLASK_DEBUG=0`). 자세한 내용은 [aiserver/README.md](aiserver/README.md)에 있습니다. |
+| `arduino/esp-32cam/` | `secrets.example.h`를 같은 폴더에 `secrets.h`로 복사하고 Wi-Fi와 서버 주소를 채웁니다. |
+| `mobile_app/` | `mobile_app/local.properties`에 `sofi.serverUrl=http://서버주소:5501`을 추가합니다. |
+| `website/` | `website/js/config.js`의 `server_ip`를 실제 서버 주소로 바꿉니다. |
+
+---
